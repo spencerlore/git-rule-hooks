@@ -1,10 +1,10 @@
-# harbor-check
+# git-rule-hooks
 
-A harbormaster for a git repo: it checks what is leaving before it leaves.
+Git hooks that check a commit or a push against a short rules file, and refuse the ones that break it.
 
 Some repos have rules that are easy to break by accident. Commits have to carry a no-reply
 email and not a real one, pushes should only ever go to one place, and a few files must never
-be committed. harbor-check turns rules like those into git hooks, so git itself refuses.
+be committed. git-rule-hooks turns rules like those into git hooks, so git itself refuses.
 
 It is one shell script. There is nothing to build and nothing to install besides git.
 
@@ -13,11 +13,11 @@ It is one shell script. There is nothing to build and nothing to install besides
 Put this repo anywhere. Then, inside the repo you want to guard:
 
 ```
-/path/to/harbor-check init       # writes a starter .harbor from this repo's email and origin
-/path/to/harbor-check install    # adds the pre-commit and pre-push hooks
+/path/to/git-rule-hooks init       # writes a starter .git-rules from this repo's email and origin
+/path/to/git-rule-hooks install    # adds the pre-commit and pre-push hooks
 ```
 
-The rules are in `.harbor` at the top of the repo. One `key = pattern` per line:
+The rules are in `.git-rules` at the top of the repo. One `key = pattern` per line:
 
 ```
 email  = *@users.noreply.github.com
@@ -42,7 +42,7 @@ When a rule is broken, git stops and says which one:
 
 ```
 $ git commit -m "add config"
-harbor-check: refused by .harbor
+git-rule-hooks: refused by .git-rules
   email   someone@example.com (email = *@users.noreply.github.com)
   block   config/.env (block = .env)
 ```
@@ -50,8 +50,8 @@ harbor-check: refused by .harbor
 Two more commands:
 
 ```
-harbor-check check        # say what would be refused right now, without committing or pushing
-harbor-check uninstall    # take the hooks out again
+git-rule-hooks check        # say what would be refused right now, without committing or pushing
+git-rule-hooks uninstall    # take the hooks out again
 ```
 
 `check` looks at every tracked file and every remote, so it also finds things that were
@@ -75,7 +75,7 @@ lines.
 
 Patterns are shell globs, matched with `case`. `*` also matches `/`.
 
-A repo with no `.harbor` is left alone. A `.harbor` with a key the script does not know stops
+A repo with no `.git-rules` is left alone. A `.git-rules` with a key the script does not know stops
 every commit until it is fixed, so that a typo cannot quietly switch a rule off.
 
 ## Limits
@@ -96,4 +96,4 @@ sh test.sh
 ```
 
 It builds throwaway repos in a temp folder and tries each rule against real commits and
-pushes. `HARBOR_SH=dash sh test.sh` runs the script and its hooks under another shell.
+pushes. `HOOKS_SH=dash sh test.sh` runs the script and its hooks under another shell.

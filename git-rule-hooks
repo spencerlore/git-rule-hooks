@@ -1,9 +1,9 @@
 #!/bin/sh
-# harbor-check: git hooks that refuse commits and pushes which break the rules in .harbor.
+# git-rule-hooks: git hooks that refuse commits and pushes which break the rules in .git-rules.
 # Plain POSIX sh, so it runs wherever git's own hooks do.
 set -u
 
-MARK='# installed by harbor-check'
+MARK='# installed by git-rule-hooks'
 
 # Lists are kept one item per line, and a pattern must never be expanded as a file name.
 nl='
@@ -13,15 +13,15 @@ set -f
 
 usage() {
   cat <<'EOF'
-usage: harbor-check <command>
+usage: git-rule-hooks <command>
 
-  init                 write a starter .harbor from this repo's email and origin
+  init                 write a starter .git-rules from this repo's email and origin
   install [--copy] [--force]
                        add the pre-commit and pre-push hooks to this repo
   uninstall            remove them again
   check                say what would be refused right now
 
-Rules live in .harbor at the top of the repo:
+Rules live in .git-rules at the top of the repo:
 
   email  = *@users.noreply.github.com
   remote = github.com/yourname/*
@@ -30,7 +30,7 @@ Rules live in .harbor at the top of the repo:
 EOF
 }
 
-die() { echo "harbor-check: $1" >&2; exit 2; }
+die() { echo "git-rule-hooks: $1" >&2; exit 2; }
 
 trim() { # result in $t
   t=$1
@@ -38,22 +38,22 @@ trim() { # result in $t
   t=${t%"${t##*[![:space:]]}"}
 }
 
-# Reads .harbor into lists. Returns 1 when the repo has no rules file.
+# Reads .git-rules into lists. Returns 1 when the repo has no rules file.
 load_rules() {
   root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git work tree"
   emails='' remotes='' blocks='' branches='' nobranches=''
-  [ -f "$root/.harbor" ] || return 1
+  [ -f "$root/.git-rules" ] || return 1
   n=0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     case $line in '#'*) continue ;; esac
     trim "${line%%[[:space:]]#*}"
     [ -n "$t" ] || continue
-    case $t in *=*) ;; *) die ".harbor line $n: expected 'key = pattern', got '$t'" ;; esac
+    case $t in *=*) ;; *) die ".git-rules line $n: expected 'key = pattern', got '$t'" ;; esac
     val=${t#*=}
     trim "${t%%=*}"; key=$t
     trim "$val"; val=$t
-    [ -n "$val" ] || die ".harbor line $n: '$key' has no pattern"
+    [ -n "$val" ] || die ".git-rules line $n: '$key' has no pattern"
     case $key in
       email)  emails="$emails$val$nl" ;;
       remote) remotes="$remotes$val$nl" ;;
@@ -63,9 +63,9 @@ load_rules() {
                 *) branches="$branches$val$nl" ;;
               esac ;;
       # A typo must not quietly switch a rule off.
-      *) die ".harbor line $n: unknown key '$key'" ;;
+      *) die ".git-rules line $n: unknown key '$key'" ;;
     esac
-  done < "$root/.harbor"
+  done < "$root/.git-rules"
 }
 
 # True if $2 matches any glob in the list $1. The glob that matched is left in $hit.
@@ -85,7 +85,7 @@ join() { # result in $j
 
 refused=0
 refuse() {
-  [ $refused -eq 1 ] || echo "harbor-check: refused by .harbor" >&2
+  [ $refused -eq 1 ] || echo "git-rule-hooks: refused by .git-rules" >&2
   refused=1
   echo "  $1" >&2
 }
@@ -166,28 +166,28 @@ case $cmd in
     exit $refused ;;
 
   check)
-    load_rules || { echo "harbor-check: no .harbor in $root, nothing to check"; exit 0; }
+    load_rules || { echo "git-rule-hooks: no .git-rules in $root, nothing to check"; exit 0; }
     check_commit git ls-files -z
     for r in $(git remote); do
       for url in $(git remote get-url --push --all "$r"); do check_url "$r" "$url"; done
     done
-    [ $refused -eq 1 ] || echo "harbor-check: all clear"
+    [ $refused -eq 1 ] || echo "git-rule-hooks: all clear"
     exit $refused ;;
 
   init)
     root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git work tree"
-    [ ! -e "$root/.harbor" ] || die "$root/.harbor already exists"
+    [ ! -e "$root/.git-rules" ] || die "$root/.git-rules already exists"
     email=$(git config user.email) || email=''
     url=$(git remote get-url --push origin 2>/dev/null) || url=''
     {
-      echo "# Rules for harbor-check. One 'key = pattern' per line; patterns are shell globs."
+      echo "# Rules for git-rule-hooks. One 'key = pattern' per line; patterns are shell globs."
       if [ -n "$email" ]; then echo "email  = $email"; else echo "# email  = *@users.noreply.github.com"; fi
       if [ -n "$url" ]; then norm_url "$url"; echo "remote = $u"; else echo "# remote = github.com/yourname/*"; fi
       echo "# block  = .env"
       echo "# block  = *.pem"
       echo "# branch = !main"
-    } > "$root/.harbor"
-    echo "harbor-check: wrote $root/.harbor" ;;
+    } > "$root/.git-rules"
+    echo "git-rule-hooks: wrote $root/.git-rules" ;;
 
   install)
     copy=0 force=0
@@ -209,10 +209,10 @@ case $cmd in
         die "$hooks/$h is not mine. Move it out of the way, or use --force to replace it."
     done
     if [ $copy -eq 1 ]; then
-      cmp -s "$self" "$hooks/harbor-check" || cp "$self" "$hooks/harbor-check"
-      chmod +x "$hooks/harbor-check"
+      cmp -s "$self" "$hooks/git-rule-hooks" || cp "$self" "$hooks/git-rule-hooks"
+      chmod +x "$hooks/git-rule-hooks"
       # shellcheck disable=SC2016  # this is text for the hook, not for now
-      call='"$(dirname "$0")/harbor-check"'
+      call='"$(dirname "$0")/git-rule-hooks"'
     else
       call="'$(printf %s "$self" | sed "s/'/'\\\\''/g")'"
     fi
@@ -220,7 +220,7 @@ case $cmd in
       printf '#!/bin/sh\n%s\nexec %s %s "$@"\n' "$MARK" "$call" "$h" > "$hooks/$h"
       chmod +x "$hooks/$h"
     done
-    echo "harbor-check: hooks installed in $hooks" ;;
+    echo "git-rule-hooks: hooks installed in $hooks" ;;
 
   uninstall)
     hooks_dir
@@ -228,12 +228,12 @@ case $cmd in
       [ -e "$hooks/$h" ] || continue
       if grep -qF -- "$MARK" "$hooks/$h"; then
         rm "$hooks/$h"
-        echo "harbor-check: removed $hooks/$h"
+        echo "git-rule-hooks: removed $hooks/$h"
       else
-        echo "harbor-check: left $hooks/$h alone, it is not mine"
+        echo "git-rule-hooks: left $hooks/$h alone, it is not mine"
       fi
     done
-    rm -f "$hooks/harbor-check" ;;
+    rm -f "$hooks/git-rule-hooks" ;;
 
   help | -h | --help) usage ;;
   *) usage >&2; exit 2 ;;

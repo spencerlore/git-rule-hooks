@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tests for harbor-check. Everything happens in throwaway repos under a temp dir.
-# Run with:  sh test.sh      or, to try another shell:  HARBOR_SH=dash sh test.sh
+# Tests for git-rule-hooks. Everything happens in throwaway repos under a temp dir.
+# Run with:  sh test.sh      or, to try another shell:  HOOKS_SH=dash sh test.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,15 +12,15 @@ trap 'rm -rf "$tmp"' EXIT
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE
 
-# With HARBOR_SH set, a copy of the script with that shell on its first line is tested,
+# With HOOKS_SH set, a copy of the script with that shell on its first line is tested,
 # so the hooks run under it too.
-if [ -n "${HARBOR_SH:-}" ]; then
+if [ -n "${HOOKS_SH:-}" ]; then
   mkdir "$tmp/bin"
-  sed "1s|.*|#!/usr/bin/env $HARBOR_SH|" "$here/harbor-check" > "$tmp/bin/harbor-check"
-  chmod +x "$tmp/bin/harbor-check"
-  hc="$tmp/bin/harbor-check"
+  sed "1s|.*|#!/usr/bin/env $HOOKS_SH|" "$here/git-rule-hooks" > "$tmp/bin/git-rule-hooks"
+  chmod +x "$tmp/bin/git-rule-hooks"
+  hc="$tmp/bin/git-rule-hooks"
 else
-  hc="$here/harbor-check"
+  hc="$here/git-rule-hooks"
 fi
 
 GOOD=me@users.noreply.github.com
@@ -56,15 +56,15 @@ repo() { # repo <name> [email]: a fresh repo with the hooks in, and cd into it
   git config user.email "${2:-$GOOD}"
   "$hc" install > /dev/null
 }
-rules() { printf '%s\n' "$@" > .harbor; }
+rules() { printf '%s\n' "$@" > .git-rules; }
 commit() { git add -A && git commit -q -m "$1"; }
 
 repo plain
 echo hi > a.txt
-expect ok "no .harbor, commit goes through" commit one
+expect ok "no .git-rules, commit goes through" commit one
 git init -q --bare "$tmp/plain.git"
 git remote add origin "$tmp/plain.git"
-expect ok "no .harbor, push goes through" git push -q origin main
+expect ok "no .git-rules, push goes through" git push -q origin main
 
 repo email someone@example.com
 rules 'email = *@users.noreply.github.com'
@@ -159,9 +159,9 @@ rules 'block'
 expect no "a line with no = refuses the commit" commit one
 
 repo crlf
-printf 'email = *@example.org\r\nblock = *.pem\r\n' > .harbor
+printf 'email = *@example.org\r\nblock = *.pem\r\n' > .git-rules
 echo x > a.txt
-expect no "a .harbor with CRLF line endings still works" commit one
+expect no "a .git-rules with CRLF line endings still works" commit one
 said "(email = *@example.org)"
 
 git init -q -b main "$tmp/foreign"
@@ -184,11 +184,11 @@ cd "$tmp/copied" || exit 1
 git config user.name Tester
 git config user.email someone@example.com
 expect ok "install --copy runs" "$hc" install --copy
-expect ok "  and puts the script in the hooks folder" test -x .git/hooks/harbor-check
+expect ok "  and puts the script in the hooks folder" test -x .git/hooks/git-rule-hooks
 rules 'email = *@users.noreply.github.com'
 expect no "  and the copied hook refuses a wrong email" commit one
 "$hc" uninstall > /dev/null
-expect no "uninstall takes the copy away too" test -e .git/hooks/harbor-check
+expect no "uninstall takes the copy away too" test -e .git/hooks/git-rule-hooks
 
 repo check someone@example.com
 git remote add origin https://gitlab.com/yourname/site.git
@@ -207,11 +207,11 @@ said "all clear"
 
 repo init
 git remote add origin git@github.com:yourname/site.git
-expect ok "init writes a starter .harbor" "$hc" init
-expect ok "  with the repo's email" grep -qx "email  = $GOOD" .harbor
-expect ok "  and its origin" grep -qx "remote = github.com/yourname/site" .harbor
+expect ok "init writes a starter .git-rules" "$hc" init
+expect ok "  with the repo's email" grep -qx "email  = $GOOD" .git-rules
+expect ok "  and its origin" grep -qx "remote = github.com/yourname/site" .git-rules
 expect ok "  which check accepts" "$hc" check
-expect no "init will not overwrite a .harbor" "$hc" init
+expect no "init will not overwrite a .git-rules" "$hc" init
 
 echo
 if [ $failed -eq 0 ]; then echo "$count tests, all passed"; else echo "$count tests, $failed failed"; exit 1; fi
