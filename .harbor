@@ -1,0 +1,3 @@
+# harbor-check guarding its own repo.
+email  = *@users.noreply.github.com
+remote = github.com/spencerlore/*
